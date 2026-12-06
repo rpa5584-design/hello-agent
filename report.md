@@ -6,12 +6,12 @@ I developed this assignment in the existing RoomTour Assignment 4 project and ad
 
 - Repository: [hello-agent](https://github.com/rpa5584-design/hello-agent)
 - Branch: `assignment4_part1`
-- Current base commit: [`438bd7029b294e17d1428d2a088e60b375b64cc`](https://github.com/rpa5584-design/hello-agent/commit/438bd7029b294e17d1428d2a088e60b375b64cc). This is the base commit only; it is not a final submission commit.
+- Assignment 4.3 implementation commit: [`8faa8a3f5c0ad9100eba54543f288479e523f315`](https://github.com/rpa5584-design/hello-agent/commit/8faa8a3f5c0ad9100eba54543f288479e523f315).
 - Detailed checks: [Assignment 4.3 verification](docs/assignment4/part4.3/verification.md)
 - Evidence record: [Assignment 4.3 evidence log](docs/assignment4/part4.3/evidence-log.md)
 - AI use disclosure: [AI-USE.md](AI-USE.md)
 
-The Assignment 4.3 changes and this report are uncommitted. I have not committed or pushed them.
+The Assignment 4.3 implementation and supporting evidence are committed in the SHA above. This report finalization is a separate report-only update. Nothing has been pushed.
 
 ## What the workstation does
 
@@ -50,9 +50,9 @@ Automated model and browser tests were mocked. They are separate from the actual
 ## Demo video and remaining submission work
 
 - Demo video: [OneDrive recording](https://pennstateoffice365-my.sharepoint.com/:v:/g/personal/rpa5584_psu_edu/IQBdzJg16NNzQqUi7fdUeZXfAWYdSwzTv_6iFv_iEvoUVe0?nav=eyJyZWZlcnJhbEluZm8iOnsicmVmZXJyYWxBcHAiOiJPbmVEcml2ZUZvckJ1c2luZXNzIiwicmVmZXJyYWxBcHBQbGF0Zm9ybSI6IldlYiIsInJlZmVycmFsTW9kZSI6InZpZXciLCJyZWZlcnJhbFZpZXciOiJNeUZpbGVzTGlua0NvcHkifX0&e=t6rmhE) — duration **1 minute 25 seconds**. This exceeds the instructor's **30–60 second** requirement, so it does not meet the limit. I should record or edit a compliant 30–60 second version if the instructor requires that duration.
-- The current SHA above is only the base commit; a final submission commit has not been created.
+- The SHA above identifies the Assignment 4.3 implementation commit. The report-only finalization will have its own commit.
 - The cause of `Interval processing failed: OperationalError` remains unknown.
 - AI Trading was disabled in the last verified browser state; an automatic AI trade was not demonstrated.
-- A clean checkout of the current uncommitted submission has not been verified.
+- A clean checkout of the Assignment 4.3 implementation commit has not been verified.
 
 The earlier Assignment 3.2 report is preserved at [docs/assignment3/part3.2/submission/report.md](docs/assignment3/part3.2/submission/report.md).
