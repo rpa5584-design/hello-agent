@@ -35,3 +35,18 @@ def openrouter_model_is_configured() -> bool:
 def get_openrouter_model() -> str | None:
     """Return the environment-selected model, without a hard-coded default."""
     return os.getenv("OPENROUTER_MODEL", "").strip() or None
+
+
+def get_openai_api_key() -> str | None:
+    """Return the backend-only OpenAI API credential, or None."""
+    return os.getenv("OPENAI_API_KEY", "").strip() or None
+
+
+def get_gemini_api_key() -> str | None:
+    """Return the backend-only Gemini API credential, or None."""
+    return os.getenv("GEMINI_API_KEY", "").strip() or None
+
+
+def get_openai_realtime_model() -> str:
+    """Realtime model can be overridden; GA supported default is documented."""
+    return os.getenv("OPENAI_REALTIME_MODEL", "gpt-realtime-2.1").strip() or "gpt-realtime-2.1"

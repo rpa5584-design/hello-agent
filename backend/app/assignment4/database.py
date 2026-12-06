@@ -5,11 +5,13 @@ from pathlib import Path
 import sqlite3
 
 DATABASE_PATH = Path(__file__).resolve().parents[2] / "data" / "assignment4.sqlite3"
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 LEGACY_POLICY = '{"interval_ms":60000,"lateness_ms":10000,"normalization_version":1,"reducer_version":1,"volume":"unavailable"}'
 V2_POLICY = '{"interval_ms":60000,"lateness_ms":10000,"normalization_version":2,"reducer_version":1,"volume":"unavailable","yahoo_identity":"preserve_distinct"}'
 V3_POLICY = '{"interval_ms":60000,"lateness_ms":10000,"normalization_version":2,"reducer_version":1,"volume":"unavailable","yahoo_identity":"preserve_distinct","dashboard_version":3}'
 POLICY = '{"interval_ms":60000,"lateness_ms":10000,"normalization_version":2,"reducer_version":1,"volume":"unavailable","yahoo_identity":"preserve_distinct","dashboard_version":4}'
+V4_POLICY = POLICY
+POLICY = '{"interval_ms":60000,"lateness_ms":10000,"normalization_version":2,"reducer_version":1,"volume":"unavailable","yahoo_identity":"preserve_distinct","dashboard_version":4,"ai_trading_version":1}'
 SCHEMA = (
     """CREATE TABLE metadata (singleton INTEGER PRIMARY KEY CHECK(singleton=1),
         policy TEXT NOT NULL)""",
@@ -103,8 +105,17 @@ def initialize(path: Path) -> None:
                     raise RuntimeError("Assignment 4 v3 policy mismatch")
                 for statement in TRADING_SCHEMA:
                     connection.execute(statement)
+                connection.execute("UPDATE metadata SET policy=? WHERE singleton=1", (V4_POLICY,))
+                connection.execute("PRAGMA user_version=4")
+                version = 4
+            if version == 4:
+                policy = connection.execute("SELECT policy FROM metadata WHERE singleton=1").fetchone()
+                if policy is None or policy["policy"] != V4_POLICY:
+                    raise RuntimeError("Assignment 4 v4 policy mismatch")
+                for statement in AI_TRADING_SCHEMA:
+                    connection.execute(statement)
                 connection.execute("UPDATE metadata SET policy=? WHERE singleton=1", (POLICY,))
-                connection.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+                connection.execute("PRAGMA user_version=5")
                 return
             if version != SCHEMA_VERSION:
                 raise RuntimeError("Unsupported/uninitialized Assignment 4 database; no reset performed")
@@ -112,7 +123,7 @@ def initialize(path: Path) -> None:
             if row is None or row["policy"] != POLICY:
                 raise RuntimeError("Assignment 4 policy mismatch; explicit migration required")
             return
-        for statement in SCHEMA + DASHBOARD_SCHEMA + TRADING_SCHEMA:
+        for statement in SCHEMA + DASHBOARD_SCHEMA + TRADING_SCHEMA + AI_TRADING_SCHEMA:
             connection.execute(statement)
         connection.execute("INSERT INTO metadata VALUES (1,?)", (POLICY,))
         connection.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
@@ -188,4 +199,30 @@ TRADING_SCHEMA = (
         quantity TEXT NOT NULL, notional_cents INTEGER NOT NULL,
         realized_pnl_cents INTEGER NOT NULL)""",
     "CREATE INDEX backtest_trades_run ON backtest_trades(run_id,trade_id)",
+)
+
+AI_TRADING_SCHEMA = (
+    """CREATE TABLE ai_trading_settings (
+        singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+        enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),
+        baseline_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL)""",
+    """CREATE TABLE ai_trading_decisions (
+        decision_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        symbol TEXT NOT NULL,
+        candle_time_s INTEGER NOT NULL,
+        candle_version_id INTEGER NOT NULL,
+        ai_decision TEXT CHECK(ai_decision IN ('BUY','SELL','HOLD')),
+        explanation TEXT,
+        confidence REAL CHECK(confidence IS NULL OR (confidence>=0 AND confidence<=1)),
+        sma_signal TEXT CHECK(sma_signal IS NULL OR sma_signal IN ('UP','DOWN')),
+        response_validated INTEGER NOT NULL CHECK(response_validated IN (0,1)),
+        eligible INTEGER NOT NULL CHECK(eligible IN (0,1)),
+        order_id INTEGER REFERENCES paper_orders(order_id),
+        outcome TEXT NOT NULL CHECK(outcome IN ('EVALUATING','ORDER_PLACED','TRADE_SKIPPED')),
+        reason TEXT NOT NULL,
+        account_state_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE(symbol,candle_time_s))""",
+    "CREATE INDEX ai_decisions_latest ON ai_trading_decisions(decision_id DESC)",
 )

@@ -107,6 +107,7 @@ test('chart creates two panes with attribution, updates both, and removes exactl
       },
       panes: () => [0, 1].map((pane) => ({ setHeight(value) { paneHeights[pane] = value } })),
       timeScale: () => ({ fitContent() {}, getVisibleLogicalRange() { return { from: 0, to: 1 } }, setVisibleLogicalRange() {} }),
+      takeScreenshot(addTopLayer, includeCrosshair) { assert.equal(addTopLayer, true); assert.equal(includeCrosshair, false); return { toDataURL: () => 'data:image/png;base64,actual-chart' } },
       remove() { removed++ },
     }
   }
@@ -116,6 +117,7 @@ test('chart creates two panes with attribution, updates both, and removes exactl
   assert.deepEqual(paneHeights, [280, 100])
   assert.equal(calls[0].data.length, calls[1].data.length)
   assert.equal(markerCalls.length, 1)
+  assert.equal(chart.capture().toDataURL(), 'data:image/png;base64,actual-chart')
   chart.remove(); chart.remove(); chart.update(bars, 'interval')
   assert.equal(removed, 1); assert.equal(calls.length, 4)
 })
@@ -126,7 +128,10 @@ async function component(name, dependencies) {
   const code = content.replace(/import \{([^}]+)\} from ['"]vue['"];?/g,
     (_, names) => `const {${names.replace(/\bas\b/g, ':')}} = Vue;`)
     .replace(/^import .*$/gm, '').replace('export default', 'return')
-  return new Function('Vue', ...Object.keys(dependencies), code)(Vue, ...Object.values(dependencies))
+  const resolved = name === 'MarketDashboard.vue'
+    ? { MarketChatPanel: { render: () => null }, BabyBotPanel: { render: () => null },
+      RealtimeVoicePanel: { render: () => null }, ...dependencies } : dependencies
+  return new Function('Vue', ...Object.keys(resolved), code)(Vue, ...Object.values(resolved))
 }
 test('Vue chart component mounts updates and cleans up the imperative chart', async () => {
   let mounted = 0, removed = 0, updates = 0

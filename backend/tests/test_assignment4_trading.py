@@ -148,16 +148,18 @@ def test_additive_v3_migration_preserves_market_rows_and_adds_paper_tables(tmp_p
         datetime.fromtimestamp(BASE + 61, timezone.utc), {"interval": "1m"},
         "fixture_interval", dict(EMPTY_CONTROL), dict(DEFAULT_USAGE))
     with database.connect(path) as connection:
-        for table in ("backtest_trades", "backtest_runs", "paper_bar_progress", "paper_fills",
-                      "paper_orders", "paper_positions", "paper_account"):
+        for table in ("ai_trading_decisions", "ai_trading_settings", "backtest_trades",
+                      "backtest_runs", "paper_bar_progress", "paper_fills", "paper_orders",
+                      "paper_positions", "paper_account"):
             connection.execute(f"DROP TABLE {table}")
         connection.execute("UPDATE metadata SET policy=? WHERE singleton=1", (database.V3_POLICY,))
         connection.execute("PRAGMA user_version=3")
     database.initialize(path)
     with database.connect(path, readonly=True) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
         assert connection.execute("SELECT count(*) FROM interval_versions").fetchone()[0] == 1
         assert connection.execute("SELECT count(*) FROM paper_account").fetchone()[0] == 0
+        assert connection.execute("SELECT enabled FROM ai_trading_settings").fetchone() is None
 
 
 def test_sma_rejects_nonfinite_and_invalid_periods():

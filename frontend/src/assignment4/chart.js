@@ -53,16 +53,22 @@ export function mountChart(container, factory = createChart, markerFactory = cre
   const markers = markerFactory(candles, [])
   chart.panes()[0].setHeight(280)
   chart.panes()[1].setHeight(100)
-  let loaded = false, removed = false, previousLength = 0
+  let loaded = false, removed = false, previousLength = 0, candleTimes = new Set()
+  let baseMarkers = [], assessmentMarker = null
+  const applyMarkers = () => markers.setMarkers(assessmentMarker
+    ? [...baseMarkers, assessmentMarker] : baseMarkers)
   return {
     update(rows, product, fastWindow = 5, slowWindow = 20) {
       if (removed) return
       const data = seriesData(rows, product)
+      candleTimes = new Set(data.candles.map((candle) => candle.time))
       const overlays = product === 'interval' ? indicatorData(rows, fastWindow, slowWindow) :
         { fast: [], slow: [], markers: [] }
       const range = loaded ? chart.timeScale().getVisibleLogicalRange() : null
       candles.setData(data.candles); volume.setData(data.volume)
-      fast.setData(overlays.fast); slow.setData(overlays.slow); markers.setMarkers(overlays.markers)
+      fast.setData(overlays.fast); slow.setData(overlays.slow)
+      baseMarkers = overlays.markers
+      applyMarkers()
       if (data.candles.length && !loaded) { chart.timeScale().fitContent(); loaded = true }
       else if (range) {
         const growth = data.candles.length - previousLength
@@ -73,6 +79,70 @@ export function mountChart(container, factory = createChart, markerFactory = cre
       previousLength = data.candles.length
     },
     fit() { if (!removed) chart.timeScale().fitContent() },
+    capture() {
+      if (removed || typeof chart.takeScreenshot !== 'function') return null
+      return chart.takeScreenshot(true, false)
+    },
+    captureMarked(items = []) {
+      if (removed || typeof chart.takeScreenshot !== 'function') return null
+      const image = chart.takeScreenshot(true, false)
+      const context = image?.getContext?.('2d')
+      if (!context) return null
+      const width = container.clientWidth || image.width
+      const height = container.clientHeight || image.height
+      const scaleX = image.width / width
+      const scaleY = image.height / height
+      const points = items.map((item) => ({
+        number: item.number,
+        x: chart.timeScale().timeToCoordinate(item.start_time_s),
+        y: candles.priceToCoordinate(item.body_mid),
+      }))
+      if (points.length !== 2 || points.some((point) => !Number.isFinite(point.x) || !Number.isFinite(point.y))) return null
+      context.save()
+      for (const point of points) {
+        const x = point.x * scaleX
+        const y = Math.max(18 * scaleY, point.y * scaleY - 22 * scaleY)
+        const radius = 10 * Math.max(scaleX, scaleY)
+        context.beginPath()
+        context.arc(x, y, radius, 0, Math.PI * 2)
+        context.fillStyle = '#b66a18'
+        context.fill()
+        context.lineWidth = 2 * Math.max(scaleX, scaleY)
+        context.strokeStyle = '#fffefb'
+        context.stroke()
+        context.fillStyle = '#ffffff'
+        context.font = `bold ${12 * Math.max(scaleX, scaleY)}px sans-serif`
+        context.textAlign = 'center'
+        context.textBaseline = 'middle'
+        context.fillText(String(point.number), x, y)
+      }
+      context.restore()
+      return image
+    },
+    setAssessmentMarker(marker) {
+      if (marker == null) {
+        assessmentMarker = null
+        applyMarkers()
+        return
+      }
+      const { time, choice } = marker
+      const x = Number.isFinite(time) && candleTimes.has(time)
+        ? chart.timeScale().timeToCoordinate(time) : null
+      const width = container.clientWidth
+      if (!Number.isFinite(time) || !['long', 'short', 'wait'].includes(choice) ||
+          !Number.isFinite(x) || x < 0 || (width > 0 && x > width)) {
+        assessmentMarker = null
+        applyMarkers()
+        return
+      }
+      assessmentMarker = {
+        time, position: choice === 'long' ? 'belowBar' : 'aboveBar',
+        shape: choice === 'long' ? 'arrowUp' : choice === 'short' ? 'arrowDown' : 'circle',
+        color: choice === 'long' ? '#178252' : choice === 'short' ? '#b5473d' : '#b17b19',
+        text: choice.toUpperCase(), size: 2,
+      }
+      applyMarkers()
+    },
     remove() { if (!removed) { markers.detach(); chart.remove(); removed = true } },
   }
 }

@@ -12,7 +12,8 @@ export async function component(file, dependencies = {}) {
 }
 
 export function host() {
-  const node = (type, text = '') => ({ type, text, children: [], props: {}, parent: null, focus() {}, addEventListener() {} })
+  const node = (type, text = '') => ({ type, text, children: [], props: {}, parent: null,
+    focus() {}, addEventListener() {}, getRootNode() { return { activeElement: null } } })
   const remove = child => {
     if (child.parent) child.parent.children.splice(child.parent.children.indexOf(child), 1)
     child.parent = null

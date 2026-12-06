@@ -15,7 +15,9 @@ async function dashboardComponent(dependencies) {
   const code = content.replace(/import \{([^}]+)\} from ['"]vue['"];?/g,
     (_, names) => `const {${names.replace(/\bas\b/g, ':')}} = Vue;`)
     .replace(/^import .*$/gm, '').replace('export default', 'return')
-  return new Function('Vue', ...Object.keys(dependencies), code)(Vue, ...Object.values(dependencies))
+  const resolved = { MarketChatPanel: { render: () => null }, BabyBotPanel: { render: () => null },
+    RealtimeVoicePanel: { render: () => null }, ...dependencies }
+  return new Function('Vue', ...Object.keys(resolved), code)(Vue, ...Object.values(resolved))
 }
 
 test('browser workflow loads paper account, shows signal status, and runs a backtest', async () => {
@@ -40,6 +42,8 @@ test('browser workflow loads paper account, shows signal status, and runs a back
   const api = {
     syncPaper: async () => { calls.push('sync') },
     paperAccount: async () => { calls.push('account'); return pendingAccount },
+    aiTradingState: async () => ({ enabled: false, latest_decision: null, decisions: [] }),
+    setAiTradingMode: async (enabled) => ({ enabled, latest_decision: null, decisions: [] }),
     latestBacktest: async () => null,
     runBacktest: async (symbol) => {
       calls.push(`backtest:${symbol}`)
@@ -55,6 +59,7 @@ test('browser workflow loads paper account, shows signal status, and runs a back
       connect: () => changed({ ...clientState, connection: 'connected', pending: false, payload }),
       dispose() {} }),
     dashboardApi: api, productLabel, MarketChart: { render: () => null },
+    MarketChatPanel: { render: () => null },
   })
   const originalSet = globalThis.setInterval, originalClear = globalThis.clearInterval
   globalThis.setInterval = () => 1

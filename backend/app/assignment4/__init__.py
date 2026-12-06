@@ -28,6 +28,13 @@ def create_app(database_path: Path | None = None, *, adapter_factory=None,
             await application.state.dashboard.close()
 
     application = FastAPI(title="Assignment 4 Market Dashboard", lifespan=lifespan)
+    @application.middleware("http")
+    async def prevent_voice_session_caching(request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/api/assignment4/voice/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
     application.state.database_path = path
     application.state.market_service = MarketService(path)
     application.state.trading_store = TradingStore(path)

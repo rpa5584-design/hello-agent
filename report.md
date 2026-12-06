@@ -1,51 +1,58 @@
-# Assignment 3.2 - Working Skills Prototype
+# IST 402 Assignment 4.3 — AI Trading Workstation
 
-Rayan Alanazi
+## Project and submission
 
-## Project access
+I developed this assignment in the existing RoomTour Assignment 4 project and added a market workstation with charting, simulated trading, and read-only AI features.
 
-- Repository: [Coursework repository](https://github.com/rpa5584-design/hello-agent)
-- Branch: `assignment3_part2`
-- Assessed application commit: [c96058ab260cd7b1d1f3a7b991ff92d53d0a429d](https://github.com/rpa5584-design/hello-agent/commit/c96058ab260cd7b1d1f3a7b991ff92d53d0a429d)
-- Recording: no separate recording is included for this milestone.
+- Repository: [hello-agent](https://github.com/rpa5584-design/hello-agent)
+- Branch: `assignment4_part1`
+- Current base commit: [`438bd7029b294e17d1428d2a088e60b375b64cc`](https://github.com/rpa5584-design/hello-agent/commit/438bd7029b294e17d1428d2a088e60b375b64cc). This is the base commit only; it is not a final submission commit.
+- Detailed checks: [Assignment 4.3 verification](docs/assignment4/part4.3/verification.md)
+- Evidence record: [Assignment 4.3 evidence log](docs/assignment4/part4.3/evidence-log.md)
+- AI use disclosure: [AI-USE.md](AI-USE.md)
 
-The implementation and supporting evidence are published at the assessed application commit above. All supporting-document links below are pinned to that version. This final report-only update does not change the assessed application version.
+The Assignment 4.3 changes and this report are uncommitted. I have not committed or pushed them.
 
-## Completed experience
+## What the workstation does
 
-The Vue/FastAPI/SQLite prototype offers Paced Breathing 4-6: four seconds inhaling and six seconds exhaling for six cycles, with an intended duration of about 60 seconds. The completed manual observation was **60.6 seconds**, status `completed`, session `8301243d-da5b-417c-a230-6bae6702ee6c`. An older 60.8-second observation is separate evidence. Stop ends an exercise; Back and Leave stop an active run before navigating. No run resumes automatically after interruption. Code and automated tests cover those controls; manual Stop and full-completion observations are recorded. Broader manual interruption checks remain outstanding.
+The application keeps the instructor's Activity 3 chart decision separate from the workstation's simulated trading. Activity 3 sends a marked chart image and limited timing metadata to the official OpenAI Decisions API. It labels the two preceding completed one-minute candles as 1 and 2, oldest first. The rule is LONG for two green bodies, SHORT for two red bodies, and WAIT for mixed, flat, missing, unreadable, or stale evidence. Candle 3, wicks, volume, SMA, and trend do not determine the choice. This feature is read-only and does not place trades.
 
-Sessions are saved in an independent SQLite database. Saved History shows skill, timestamps, status and measured duration, and opens stored conversations directly beneath the selected session. Reading a saved conversation makes no model request. Session refresh and backend-restart persistence have user-reported manual evidence. Saved-conversation refresh persistence is newly confirmed by the user; saved-conversation persistence after an actual backend restart remains pending.
+BabyBot has two tools: `read_decision_rules` and `assess_chart`. It answers rule questions, assesses the chart when asked, and can clarify ambiguous questions or compare assessments in the conversation. Its assessment uses the Activity 3 flow. BabyBot has no trading tools.
 
-## Bounded model contribution and safety
+The workstation also has a separate BUY/SELL/HOLD decision feature and an optional AI-assisted paper-trading mode. The account is simulated. AI Trading was **disabled** in the last verified browser state, and I did not demonstrate an automatic AI trade. The market chat and Gemini Live Voice Assistant are read-only. The voice assistant has no trading tools. Gemini's timestamped workstation snapshot was marked as possibly stale, so the voice test does not show that market data was live.
 
-One successful live fictional reflection was observed on October 27, 2026 through `openrouter/free`, a free OpenRouter router. The downstream free model was not verified. The exercise associated with that exchange was stopped at 5.5 seconds; it was not a completed breathing exercise. The user entered "The breathing instructions were clear and easy to follow." The browser displayed "The user reflected that the breathing instructions were clear and easy to follow."
+## Observed project results
 
-The model supplies only an optional acknowledgment/summary. Input is limited to 300 characters, the output allowance to 2048 tokens, accepted final text to 1000 characters, and provider/overall waits to 15 seconds. Three explicit attempts are allowed per session with no automatic retry. The model does not control breathing, navigation or safety decisions. The prompt prohibits diagnosis, therapy and crisis assessment; prompted semantic behavior is not guaranteed.
+- **Yahoo Finance stream, December 6, 2026:** The BTC-USD stream delivered updates that were saved as receipts **#24–#28**. The 90-second stream ended. The unavailable-feed simulation then kept the saved chart data visible. This describes the observed stream session; it does not mean the saved chart stayed live after the stream ended.
+- **Backtest:** The selected run used **957 completed bars** and produced **66 fills**. Ending cash was **$9,640.12**, with realized P&L of **-$359.88**. These are simulated results.
+- **Official Activity 3 browser result:** The Decisions API returned **WAIT** with a matching probability of **78%** for signal minute **2026-12-06 10:39 UTC**.
+- **BabyBot:** It successfully used both `read_decision_rules` and `assess_chart`. Its chart assessment returned **WAIT at 89%**. Clarification, comparison with a prior conversation assessment, and refresh/new-conversation behavior were also tested successfully.
+- **Gemini Live voice:** A real WebSocket session connected, accepted microphone input, showed the conversation transcript, produced an audible assistant response confirmed by the user, and disconnected successfully. The final screenshot showed Disconnected while retaining the transcript. The voice assistant remained read-only.
+- **Unresolved interface error:** The interface displayed `Interval processing failed: OperationalError`. Its root cause has not been established, and I do not claim it is fixed.
 
-A local deterministic phrase rule runs before provider access or conversation storage. Matched fictional input receives fixed wording pointing to the independently available Crisis Support screen, without a model request or saved matched text. The finite English rule has false positives and false negatives; a non-match does not establish safety. Crisis Support remains available on relevant screens, including failures. The user verified that it opened while the backend was stopped and displayed the bundled support information and external-service limitations.
+## Test and build results
 
-This is a coursework prototype using fictional scenarios. It is not therapy or diagnosis, provides no monitoring, and makes no clinical-effectiveness or comprehensive-crisis-detection claim.
+The latest targeted checks were:
 
-## Evidence and its limits
-
-| Evidence type | What it establishes |
+| Check | Result |
 | --- | --- |
-| Automated regression | 378 backend tests and 102 frontend tests passed; Oxlint, ESLint, production build, whitespace, credential and local-link checks passed. One existing backend deprecation warning remains. See verification.md for commands, scope and limitations. |
-| Manual browser | Completed 60.6-second run; earlier separate 60.8-second run; Stop; one live fictional exchange; session refresh/restart; conversation refresh; backend-unavailable error/Retry and independently available Crisis Support |
-| Automated browser interaction | Reopening saved messages inline and an honest empty state after the history-placement fix |
-| SQLite/read-only comparison | Earlier stopped session: browser 7.1 seconds versus SQLite 7.14 seconds; successful reflection's two saved messages matched backend/proxy GET results and browser display; working database checksum unchanged across those GETs |
+| Activity 3 frontend tests | **7 passed** |
+| Activity 3 backend mocked tests | **16 passed** |
+| Gemini Live voice tests | **30 passed** |
+| Oxlint | Passed |
+| ESLint | Passed |
+| Production frontend build | Passed; Vite transformed 78 modules |
 
-Provider failures save an honest error rather than a fabricated assistant answer. The failed free Nemotron attempt returned a provider-reported model-unavailable 404. The implementation was then revised to use openrouter/free, followed by a 200-to-2048-token allowance correction before the successful live reflection.
+Earlier recorded checkpoints also include 49 passing selected backend tests; 12 simulated-trading behavior tests; 153 frontend tests; and separate Gemini voice checks with 10 backend and 20 browser tests. These are earlier targeted results, not a claim that the entire backend suite passed. A broader backend run stalled in a Windows TestClient request and was interrupted. No full backend-suite pass is claimed. The verification document records the commands and limits for each run.
 
-Remaining limitations: conversation persistence after an actual backend restart; manual active Back/Leave, refresh/background interruption and save-retry checks; broader keyboard, screen-reader and responsive-layout review. Optional preference and history-reset features remain future design work and are not part of the current Part 3.2 implementation.
+Automated model and browser tests were mocked. They are separate from the actual Yahoo stream, Activity 3, BabyBot, and Gemini Live observations described above. I did not use the Gemini voice snapshot as evidence of live market data.
 
-## Supporting documents
+## Demo video and remaining submission work
 
-- [Implementation decisions and policy limitations](https://github.com/rpa5584-design/hello-agent/blob/c96058ab260cd7b1d1f3a7b991ff92d53d0a429d/docs/assignment3/part3.2/implementation-decisions.md)
-- [Current verification and remaining checks](https://github.com/rpa5584-design/hello-agent/blob/c96058ab260cd7b1d1f3a7b991ff92d53d0a429d/docs/assignment3/part3.2/verification.md)
-- [Curated evidence chronology](https://github.com/rpa5584-design/hello-agent/blob/c96058ab260cd7b1d1f3a7b991ff92d53d0a429d/docs/assignment3/part3.2/evidence-log.md)
-- [AI-use disclosure](https://github.com/rpa5584-design/hello-agent/blob/c96058ab260cd7b1d1f3a7b991ff92d53d0a429d/AI-USE.md)
-- [Original design and wireframes](https://github.com/rpa5584-design/hello-agent/blob/c96058ab260cd7b1d1f3a7b991ff92d53d0a429d/docs/assignment3/part3.1/design.md)
-- [Original research mapping](https://github.com/rpa5584-design/hello-agent/blob/c96058ab260cd7b1d1f3a7b991ff92d53d0a429d/docs/assignment3/part3.1/research.md)
-- [Run instructions](https://github.com/rpa5584-design/hello-agent/blob/c96058ab260cd7b1d1f3a7b991ff92d53d0a429d/README.md)
+- Demo video: [OneDrive recording](https://pennstateoffice365-my.sharepoint.com/:v:/g/personal/rpa5584_psu_edu/IQBdzJg16NNzQqUi7fdUeZXfAWYdSwzTv_6iFv_iEvoUVe0?nav=eyJyZWZlcnJhbEluZm8iOnsicmVmZXJyYWxBcHAiOiJPbmVEcml2ZUZvckJ1c2luZXNzIiwicmVmZXJyYWxBcHBQbGF0Zm9ybSI6IldlYiIsInJlZmVycmFsTW9kZSI6InZpZXciLCJyZWZlcnJhbFZpZXciOiJNeUZpbGVzTGlua0NvcHkifX0&e=t6rmhE) — duration **1 minute 25 seconds**. This exceeds the instructor's **30–60 second** requirement, so it does not meet the limit. I should record or edit a compliant 30–60 second version if the instructor requires that duration.
+- The current SHA above is only the base commit; a final submission commit has not been created.
+- The cause of `Interval processing failed: OperationalError` remains unknown.
+- AI Trading was disabled in the last verified browser state; an automatic AI trade was not demonstrated.
+- A clean checkout of the current uncommitted submission has not been verified.
+
+The earlier Assignment 3.2 report is preserved at [docs/assignment3/part3.2/submission/report.md](docs/assignment3/part3.2/submission/report.md).

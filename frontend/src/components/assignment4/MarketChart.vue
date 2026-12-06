@@ -10,6 +10,10 @@ onMounted(() => { view = mountChart(container.value); view.update(props.rows, pr
 watch(() => [props.rows, props.product, props.fastWindow, props.slowWindow],
   () => view?.update(props.rows, props.product, props.fastWindow, props.slowWindow), { deep: true })
 onUnmounted(() => { view?.remove(); view = null })
+function capture() { return view?.capture() || null }
+function captureMarked(items) { return view?.captureMarked(items) || null }
+function setAssessmentMarker(marker) { view?.setAssessmentMarker(marker) }
+defineExpose({ capture, captureMarked, setAssessmentMarker })
 </script>
 
 <template>

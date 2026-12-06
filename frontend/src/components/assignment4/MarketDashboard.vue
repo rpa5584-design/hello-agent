@@ -3,7 +3,11 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { createDashboardClient } from '../../assignment4/client.js'
 import { dashboardApi } from '../../assignment4/api.js'
 import { productLabel } from '../../assignment4/chart.js'
+import { prepareActivity3Evidence } from '../../assignment4/activity3Assessment.js'
 import MarketChart from './MarketChart.vue'
+import MarketChatPanel from './MarketChatPanel.vue'
+import BabyBotPanel from './BabyBotPanel.vue'
+import RealtimeVoicePanel from './RealtimeVoicePanel.vue'
 
 const client = createDashboardClient({ changed: (value) => { state.value = value } })
 const state = shallowRef({ ...client.state })
@@ -12,10 +16,19 @@ const symbol = ref('BTC-USD')
 const busy = ref('')
 const actionError = ref('')
 const paperAccount = shallowRef(null)
+const aiTrading = shallowRef({ enabled: false, latest_decision: null, decisions: [] })
 const backtestResult = shallowRef(null)
 const tradingBusy = ref(false)
+const aiModeBusy = ref(false)
 const backtestBusy = ref(false)
 const tradingError = ref('')
+const chartRef = ref(null)
+const visionBusy = ref(false)
+const visionError = ref('')
+const visionResult = shallowRef(null)
+const activity3Busy = ref(false)
+const activity3Error = ref('')
+const activity3Result = shallowRef(null)
 const now = ref(Date.now())
 let timer
 onMounted(() => { client.connect(); timer = setInterval(() => { now.value = Date.now() }, 1000); loadLatestBacktest() })
@@ -67,8 +80,17 @@ async function loadPaperAccount() {
   try {
     if (state.value.mode === 'live') await dashboardApi.syncPaper()
     paperAccount.value = await dashboardApi.paperAccount()
+    aiTrading.value = await dashboardApi.aiTradingState()
   } catch (error) { tradingError.value = error.message }
   finally { tradingBusy.value = false }
+}
+async function toggleAiTrading() {
+  if (aiModeBusy.value) return
+  aiModeBusy.value = true; tradingError.value = ''
+  try {
+    aiTrading.value = await dashboardApi.setAiTradingMode(!aiTrading.value.enabled)
+  } catch (error) { tradingError.value = error.message }
+  finally { aiModeBusy.value = false }
 }
 async function runSelectedBacktest() {
   if (backtestBusy.value) return
@@ -81,6 +103,155 @@ async function loadLatestBacktest() {
   try { backtestResult.value = await dashboardApi.latestBacktest(symbol.value) }
   catch { backtestResult.value = null }
 }
+function chartVisionMetadata(imageMime, imageBase64) {
+  const candles = rows.value.slice(-120).map((bar) => ({
+    timestamp_s: product.value === 'interval' ? bar.source_time_s : Math.floor(bar.bucket_start_ms / 1000),
+    completion: ['interval_elapsed_by_app', 'interval_closed_by_app'].includes(bar.app_completion)
+      ? 'completed' : 'provisional',
+  }))
+  const latestIndicators = product.value === 'interval' ? indicator.value?.rows?.at(-1) : null
+  return { symbol: symbol.value, timeframe: '1m', candles,
+    sma_5: latestIndicators?.fast_sma ?? null, sma_20: latestIndicators?.slow_sma ?? null,
+    image_mime: imageMime, image_base64: imageBase64 }
+}
+async function submitChartImage(imageMime, imageBase64) {
+  if (visionBusy.value) return
+  visionBusy.value = true; visionError.value = ''; visionResult.value = null
+  try {
+    visionResult.value = await dashboardApi.analyzeChart(chartVisionMetadata(imageMime, imageBase64))
+  } catch (error) { visionError.value = error.message }
+  finally { visionBusy.value = false }
+}
+async function analyzeDisplayedChart() {
+  visionError.value = ''
+  try {
+    const canvas = chartRef.value?.capture()
+    if (!canvas || typeof canvas.toDataURL !== 'function') throw new Error('Chart capture is unavailable. Upload a chart image below.')
+    const data = canvas.toDataURL('image/png')
+    await submitChartImage('image/png', data.slice(data.indexOf(',') + 1))
+  } catch (error) { visionError.value = error.message || 'Chart capture is unavailable. Upload a chart image below.' }
+}
+function uploadChartImage(event) {
+  const file = event.target.files?.[0]
+  event.target.value = ''
+  if (!file) return
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 4 * 1024 * 1024) {
+    visionError.value = 'Choose a PNG, JPEG, or WebP chart image no larger than 4 MB.'
+    return
+  }
+  const reader = new FileReader()
+  reader.onload = () => {
+    const data = String(reader.result || '')
+    submitChartImage(file.type, data.slice(data.indexOf(',') + 1))
+  }
+  reader.onerror = () => { visionError.value = 'The selected chart image could not be read.' }
+  reader.readAsDataURL(file)
+}
+function activity3ChartClock() {
+  if (state.value.mode === 'replay') {
+    return { time: Date.parse(payload.value?.virtual_time), source: 'replay' }
+  }
+  if (payload.value?.effective_feed === 'receiving' && !payload.value?.control?.offline) {
+    return { time: now.value, source: 'capture' }
+  }
+  const completed = rows.value.filter((bar) => ['interval_elapsed_by_app', 'interval_closed_by_app']
+    .includes(bar.app_completion)).at(-1)
+  const sourceTime = product.value === 'interval' ? completed?.source_time_s : completed?.bucket_start_ms / 1000
+  return { time: Number.isFinite(sourceTime) ? (sourceTime + 60) * 1000 : NaN, source: 'saved' }
+}
+function babyBotChartSignature() {
+  const clock = activity3ChartClock()
+  const stale = state.value.mode !== 'replay' && payload.value?.effective_feed === 'stale'
+  const evidence = prepareActivity3Evidence(rows.value, { product: product.value, chartTimeMs: clock.time, stale })
+  const relevant = evidence.candles.map((candle) => {
+    const row = rows.value.find((item) => (product.value === 'interval' ? item.source_time_s : item.bucket_start_ms / 1000) === candle.start_time_s)
+    return row ? [candle.start_time_s, row.open, row.high, row.low, row.close, candle.completed] : [candle.start_time_s, null]
+  })
+  return JSON.stringify({ symbol: symbol.value, product: product.value, signal: evidence.signal_minute_s,
+    cursor: payload.value?.cursor ?? null, relevant })
+}
+async function captureBabyBotSnapshot() {
+  const clock = activity3ChartClock()
+  const stale = state.value.mode !== 'replay' && payload.value?.effective_feed === 'stale'
+  const evidence = prepareActivity3Evidence(rows.value, { product: product.value, chartTimeMs: clock.time, stale })
+  if (evidence.signal_minute_s == null) return null
+  const chart = chartRef.value?.captureMarked?.(evidence.marks) ||
+    (evidence.status === 'evidence_wait' ? chartRef.value?.capture?.() : null)
+  if (!chart || typeof chart.toDataURL !== 'function') return null
+  const data = chart.toDataURL('image/png')
+  return { key: babyBotChartSignature(), request: {
+    symbol: symbol.value, interval: '1m', time_source: clock.source,
+    chart_time_s: evidence.signal_minute_s, signal_minute_s: evidence.signal_minute_s,
+    stale, candles: evidence.candles,
+    limitations: ['Only completed candle bodies 1 and 2 are assessed.',
+      'Candle 3, wicks, volume, and broader trend are ignored.'],
+    image_mime: 'image/png', image_base64: data.slice(data.indexOf(',') + 1),
+  } }
+}
+function isBabyBotSnapshotCurrent(snapshot) {
+  return Boolean(snapshot?.key && snapshot.key === babyBotChartSignature())
+}
+function acceptBabyBotAssessment(assessment, snapshot) {
+  if (!isBabyBotSnapshotCurrent(snapshot) || assessment.ticker !== symbol.value) return
+  const markerTime = assessment.chart_time_s == null ? null : assessment.chart_time_s - 60
+  activity3Result.value = {
+    status: assessment.status, choice: assessment.choice,
+    probability: assessment.probability, signal_minute_s: assessment.chart_time_s,
+    marker_time_s: markerTime, model: assessment.model || 'gpt-6-luna',
+    message: assessment.message,
+  }
+  if (assessment.choice && markerTime != null) {
+    setAssessmentMarkerSafely({ time: markerTime, choice: assessment.choice })
+  }
+}
+function setAssessmentMarkerSafely(marker) {
+  try { chartRef.value?.setAssessmentMarker?.(marker) }
+  catch { /* Chart decoration is optional; retain the Activity 3 result. */ }
+}
+async function assessActivity3Chart() {
+  if (activity3Busy.value) return
+  activity3Busy.value = true; activity3Error.value = ''; activity3Result.value = null
+  visionError.value = ''; visionResult.value = null
+  setAssessmentMarkerSafely(null)
+  try {
+    const clock = activity3ChartClock()
+    const stale = state.value.mode !== 'replay' && payload.value?.effective_feed === 'stale'
+    const evidence = prepareActivity3Evidence(rows.value, { product: product.value, chartTimeMs: clock.time, stale })
+    if (evidence.status === 'evidence_wait') {
+      activity3Result.value = { ...evidence, model: 'gpt-6-luna', probability: null }
+      if (evidence.choice && evidence.marker_time_s !== null) {
+        setAssessmentMarkerSafely({ time: evidence.marker_time_s, choice: evidence.choice })
+      }
+      return
+    }
+    const image = chartRef.value?.captureMarked?.(evidence.marks)
+    if (!image || typeof image.toDataURL !== 'function') {
+      activity3Result.value = { status: 'evidence_wait', choice: 'wait', probability: null,
+        signal_minute_s: evidence.signal_minute_s, marker_time_s: evidence.marker_time_s,
+        model: 'gpt-6-luna', message: 'The displayed chart image or numbered candle bodies are unreadable.' }
+      setAssessmentMarkerSafely({ time: evidence.marker_time_s, choice: 'wait' })
+      return
+    }
+    const data = image.toDataURL('image/png')
+    const result = await dashboardApi.activity3Decision({
+      symbol: symbol.value, interval: '1m', time_source: clock.source,
+      chart_time_s: evidence.signal_minute_s, signal_minute_s: evidence.signal_minute_s,
+      stale: false, candles: evidence.candles,
+      limitations: ['Only bodies 1 and 2 are assessed.', 'Candle 3, wicks, volume, and broader trend are ignored.'],
+      image_mime: 'image/png', image_base64: data.slice(data.indexOf(',') + 1),
+    })
+    activity3Result.value = result
+    if (result.choice && Number.isFinite(result.marker_time_s)) {
+      setAssessmentMarkerSafely({ time: result.marker_time_s, choice: result.choice })
+    }
+  } catch (error) {
+    activity3Error.value = error instanceof Error ? error.message : 'Chart assessment failed.'
+  } finally { activity3Busy.value = false }
+}
+watch([symbol, product], () => {
+  activity3Result.value = null; activity3Error.value = ''
+  setAssessmentMarkerSafely(null)
+})
 watch(() => [Boolean(payload.value), indicatorRowsSignature.value], () => loadPaperAccount())
 watch(symbol, () => { backtestResult.value = null; loadPaperAccount(); loadLatestBacktest() })
 </script>
@@ -89,7 +260,7 @@ watch(symbol, () => { backtestResult.value = null; loadPaperAccount(); loadLates
   <div class="observatory">
     <header class="topbar">
       <a class="wordmark" href="/assignment4.html"><span aria-hidden="true" class="mark">◉</span> MARKET OBSERVATORY</a>
-      <span class="local-tag">LOCALHOST <span aria-hidden="true">/</span> ASSIGNMENT 4.2</span>
+      <span class="local-tag">LOCALHOST <span aria-hidden="true">/</span> ASSIGNMENT 4</span>
     </header>
     <main>
       <section class="intro">
@@ -168,8 +339,51 @@ watch(symbol, () => { backtestResult.value = null; loadPaperAccount(); loadLates
             <button :disabled="!!busy || payload?.control?.offline || state.mode === 'replay' || payload?.control?.history === 'fetching' || (usage.history_fetches || 0) >= 3 || usage.blocked" @click="action('Fetching intervals', () => dashboardApi.history(symbol))">Fetch {{ symbol }} intervals</button>
           </div>
           <p class="product-note">{{ product === 'interval' ? 'Polled snapshot: matching OHLC and volume from each Yahoo interval record. Volume units are provider-reported and unverified.' : 'Built only from streaming observations received by this app. Coverage is partial and volume is unknown.' }}</p>
-          <MarketChart :key="symbol + product" :rows="rows" :product="product"
+          <MarketChart ref="chartRef" :key="symbol + product" :rows="rows" :product="product"
             :fast-window="paperAccount?.fast_window || 5" :slow-window="paperAccount?.slow_window || 20" />
+          <div class="vision-controls">
+            <button class="primary" :disabled="visionBusy || !rows.length" @click="analyzeDisplayedChart">
+              {{ visionBusy ? 'Analyzing image…' : 'Analyze Chart' }}
+            </button>
+            <label>Or upload chart image for the current symbol/timeframe
+              <input type="file" accept="image/png,image/jpeg,image/webp" :disabled="visionBusy" @change="uploadChartImage" />
+            </label>
+          </div>
+          <div class="activity3-controls">
+            <button :disabled="activity3Busy || !rows.length" @click="assessActivity3Chart">
+              {{ activity3Busy ? 'Assessing chart…' : 'Assess two-candle signal' }}
+            </button>
+            <span>Activity 3 · official Decisions API · read-only</span>
+          </div>
+          <p v-if="activity3Error" class="notice error" role="alert">Decision API error: {{ activity3Error }} No choice was recorded.</p>
+          <section v-if="activity3Result" class="activity3-result" aria-label="Activity 3 chart signal" aria-live="polite">
+            <h3>Activity 3 chart signal · {{ symbol }}</h3>
+            <template v-if="activity3Result.status === 'refused'">
+              <p><strong>Decision API refusal</strong> · no valid choice was returned.</p>
+              <p>Probability: unavailable</p>
+            </template>
+            <template v-else>
+              <p><strong>{{ activity3Result.choice?.toUpperCase() }}</strong>
+                <span v-if="activity3Result.status === 'evidence_wait'"> · evidence gate (no model choice)</span></p>
+              <p>Matching choice probability: {{ activity3Result.probability == null ? 'Unavailable' : `${(activity3Result.probability * 100).toFixed(1)}%` }}</p>
+              <p v-if="activity3Result.message" class="fine-print">{{ activity3Result.message }}</p>
+            </template>
+            <p>Signal minute: {{ activity3Result.signal_minute_s == null ? 'Unavailable' : timestamp(activity3Result.signal_minute_s * 1000) }}</p>
+            <p class="fine-print">Model: {{ activity3Result.model }} · assessment only; this endpoint never places a trade.</p>
+          </section>
+          <p class="fine-print">AI interpretation of the displayed chart image. Not a guaranteed prediction or trading instruction.</p>
+          <p v-if="visionError" class="notice error" role="alert">{{ visionError }}</p>
+          <section v-if="visionResult" class="vision-result" aria-label="AI chart interpretation" aria-live="polite">
+            <h3>AI interpretation · {{ symbol }} · 1m</h3>
+            <p><strong>Trend:</strong> {{ visionResult.trend }}</p>
+            <p><strong>Visible patterns:</strong> {{ visionResult.visible_patterns.length ? visionResult.visible_patterns.join('; ') : 'None identified' }}</p>
+            <p><strong>Visible levels:</strong> {{ visionResult.notable_levels.length ? visionResult.notable_levels.join('; ') : 'None identified' }}</p>
+            <p><strong>Visual SMA observations:</strong> {{ visionResult.sma_observations }}</p>
+            <p><strong>Saved market context (not visual):</strong> {{ visionResult.contextual_market_data }}</p>
+            <p><strong>Uncertainties:</strong> {{ visionResult.uncertainties.join('; ') }}</p>
+            <p>{{ visionResult.explanation }}</p>
+            <p class="fine-print">AI interpretation, not a guaranteed prediction or trading instruction. This panel cannot place trades.</p>
+          </section>
           <p class="indicator-legend">SMA {{ paperAccount?.fast_window || 5 }} · blue
             <span aria-hidden="true">; </span>SMA {{ paperAccount?.slow_window || 20 }} · purple.
             <span v-if="indicator?.rows?.length">Latest: {{ indicator.rows.at(-1).fast_sma?.toFixed(4) ?? 'warming up' }} / {{ indicator.rows.at(-1).slow_sma?.toFixed(4) ?? 'warming up' }}</span>
@@ -196,12 +410,41 @@ watch(symbol, () => { backtestResult.value = null; loadPaperAccount(); loadLates
         </section>
       </section>
 
+      <RealtimeVoicePanel :symbol="symbol" timeframe="1m" />
+
       <section class="trading-panel" aria-label="SMA signals and simulated trading">
         <div class="panel-heading"><div><span class="caption">LOCAL SIMULATION</span>
           <h2>Paper account · {{ symbol }}</h2></div>
           <button :disabled="tradingBusy || !payload" @click="loadPaperAccount">{{ tradingBusy ? 'Updating…' : 'Update paper account' }}</button>
         </div>
         <p v-if="tradingError" class="notice error" role="alert">{{ tradingError }}</p>
+        <section class="ai-mode-card" aria-label="AI assisted simulated trading">
+          <div><span class="caption">ASSIGNMENT 4.3 · SIMULATED ONLY</span>
+            <h3>AI assisted trading mode</h3>
+            <p class="fine-print">When enabled, only newly saved completed candles are evaluated. AI decisions must agree with that candle’s confirmed SMA crossover. Orders remain pending until the next completed candle open. When disabled, the existing Part 4.2 SMA-only simulator remains unchanged.</p>
+          </div>
+          <button :disabled="aiModeBusy" :aria-pressed="aiTrading.enabled" @click="toggleAiTrading">
+            {{ aiModeBusy ? 'Saving…' : aiTrading.enabled ? 'Disable AI trading' : 'Enable AI trading' }}
+          </button>
+          <strong class="ai-mode-state" :class="{ enabled: aiTrading.enabled }">{{ aiTrading.enabled ? 'ENABLED' : 'DISABLED' }}</strong>
+        </section>
+        <section class="ai-latest" aria-label="Latest AI trading decision">
+          <h3>Latest AI decision</h3>
+          <template v-if="aiTrading.latest_decision">
+            <p><strong>{{ aiTrading.latest_decision.symbol }} · {{ aiTrading.latest_decision.ai_decision || 'Unavailable' }}</strong>
+              · completed candle {{ timestamp(aiTrading.latest_decision.candle_time_s * 1000) }}</p>
+            <p>{{ aiTrading.latest_decision.explanation || 'No validated explanation was returned.' }}</p>
+            <p>SMA: {{ aiTrading.latest_decision.sma_signal || 'No crossover' }} ·
+              {{ aiTrading.latest_decision.eligible ? 'Eligible' : 'Not eligible' }} ·
+              {{ aiTrading.latest_decision.outcome === 'ORDER_PLACED' ? 'Order placed' : 'Trade skipped' }}</p>
+            <p class="fine-print">{{ aiTrading.latest_decision.reason }} · confidence {{ aiTrading.latest_decision.confidence ?? '—' }} ·
+              {{ aiTrading.latest_decision.response_validated ? 'Response validated' : 'Response unavailable or invalid' }}</p>
+            <p v-if="aiTrading.latest_decision.order_id" class="fine-print">
+              Order {{ aiTrading.latest_decision.order_id }} state: {{ aiTrading.latest_decision.account_state?.cash_cents != null ? money(aiTrading.latest_decision.account_state.cash_cents) + ' cash' : 'saved' }}
+            </p>
+          </template>
+          <p v-else class="empty-state">No AI decision recorded. Enabling the mode waits for a new completed interval candle.</p>
+        </section>
         <p class="fine-print">Confirmed crossover decisions use completed one-minute candles. Orders fill at the next candle open. Unfinished-candle signals are provisional and never place orders.</p>
         <div v-if="indicator?.provisional_signal?.signal" class="notice provisional-notice" role="status">
           PROVISIONAL {{ indicator.provisional_signal.signal }} crossover · unfinished candle · no order placed.
@@ -278,6 +521,10 @@ watch(symbol, () => { backtestResult.value = null; loadPaperAccount(); loadLates
           </div>
         </div>
       </section>
+
+      <BabyBotPanel :symbol="symbol" :capture-snapshot="captureBabyBotSnapshot"
+        :is-snapshot-current="isBabyBotSnapshotCurrent" :on-assessment="acceptBabyBotAssessment" />
+      <MarketChatPanel :symbol="symbol" />
 
       <section class="evidence-row">
         <details><summary>Persisted receipt trail <span>cursor {{ payload?.cursor || 0 }}</span></summary>
@@ -379,6 +626,20 @@ summary span { display: block; margin: 8px 0 0 12px; font-size: 10px; color: #7b
 .error { background: #f7e6de; color: #914d3d; }
 .simulated, .replay-banner { background: #f4e9cf; color: #80642d; border: 1px solid #e5d5a5; }
 .trading-panel { margin-top: 20px; background: #fffefb; border: 1px solid #dce2d4; border-radius: 13px; padding: 22px 24px; }
+.ai-mode-card { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: 15px; padding: 16px; margin: 15px 0; border: 1px solid #dce2d4; border-radius: 9px; background: #f5f6ee; }
+.ai-mode-card h3, .ai-latest h3 { margin: 5px 0 7px; }
+.ai-mode-card p { margin: 0; }
+.ai-mode-state { color: #7b7463; font-size: 11px; letter-spacing: 1px; }
+.ai-mode-state.enabled { color: #18794e; }
+.vision-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
+.vision-controls label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #627264; font-size: 11px; }
+.vision-controls input { max-width: 260px; }
+.vision-result { margin-top: 12px; padding: 14px; border-left: 3px solid #74856b; background: #f8f8f1; font-size: 12px; }
+.vision-result h3 { margin: 2px 0 8px; }
+.vision-result p { margin: 7px 0; line-height: 1.5; }
+.ai-latest { padding: 15px 16px; margin-bottom: 18px; border-left: 3px solid #74856b; background: #f8f8f1; font-size: 12px; }
+.ai-latest p { margin: 7px 0; line-height: 1.5; }
+.ai-latest .fine-print { font-size: 10px; }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
 .panel-heading h2, .panel-heading h3 { margin: 5px 0 8px; }
 .indicator-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11px; color: #627264; }
@@ -405,5 +666,5 @@ summary span { display: block; margin: 8px 0 0 12px; font-size: 10px; color: #7b
 footer { display: grid; gap: 8px; color: #8a9580; font-size: 9px; border-top: 1px solid #dce2d4; padding-top: 16px; line-height: 1.6; }
 footer a { color: #52705d; }
 @media (max-width: 1000px) { .workspace { grid-template-columns: 1fr; gap: 12px; } .chart-card { padding: 18px 14px; } .source-card { padding: 18px; } .evidence-row { grid-template-columns: 1fr 1fr; } .failure-demo { grid-column: 1 / -1; } .account-summary { grid-template-columns: repeat(2, minmax(130px, 1fr)); } }
-@media (max-width: 720px) { main { padding: 26px 16px; } .topbar { padding: 15px 16px; } .wordmark { font-size: 10px; letter-spacing: 1px; } .local-tag { display: none; } .intro { display: block; margin-bottom: 22px; } h1 { font-size: 36px; } .mode-box { text-align: left; margin-top: 24px; } .mode-box .segmented { display: inline-flex; } .workspace { grid-template-columns: 1fr; } .source-card { display: block; } .price { font-size: 34px; } .source-metadata { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 18px; } .source-metadata div { display: block; } dd { text-align: left; margin-top: 4px; } .usage { grid-template-columns: 1fr 1fr; column-gap: 22px; } .evidence-row { grid-template-columns: 1fr; } .chart-heading h2 { font-size: 20px; } .product-controls .segmented { display: flex; width: 100%; } .segmented button { padding: 8px; font-size: 11px; } .trading-panel { padding: 16px 12px; } .account-summary { grid-template-columns: 1fr 1fr; gap: 7px; } }
+@media (max-width: 720px) { main { padding: 26px 16px; } .topbar { padding: 15px 16px; } .wordmark { font-size: 10px; letter-spacing: 1px; } .local-tag { display: none; } .intro { display: block; margin-bottom: 22px; } h1 { font-size: 36px; } .mode-box { text-align: left; margin-top: 24px; } .mode-box .segmented { display: inline-flex; } .workspace { grid-template-columns: 1fr; } .source-card { display: block; } .price { font-size: 34px; } .source-metadata { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 18px; } .source-metadata div { display: block; } dd { text-align: left; margin-top: 4px; } .usage { grid-template-columns: 1fr 1fr; column-gap: 22px; } .evidence-row { grid-template-columns: 1fr; } .chart-heading h2 { font-size: 20px; } .product-controls .segmented { display: flex; width: 100%; } .segmented button { padding: 8px; font-size: 11px; } .trading-panel { padding: 16px 12px; } .account-summary { grid-template-columns: 1fr 1fr; gap: 7px; } .ai-mode-card { grid-template-columns: 1fr auto; } .ai-mode-state { grid-column: 1 / -1; } }
 </style>

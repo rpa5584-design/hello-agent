@@ -220,9 +220,10 @@ def test_v2_additive_migration_preserves_receipts(store):
     store.record_stream({"id": "BTC-USD", "time": BASE * 1000, "price": 105},
                         AT, dict(EMPTY_CONTROL), dict(DEFAULT_USAGE))
     with connect(store.path) as c:
-        # The fixture starts from the current schema. Remove only the v3/v4 additions
+        # The fixture starts from the current schema. Remove only the v3-v5 additions
         # to reproduce the actual v2 layout before exercising the additive migration.
-        for table in ("backtest_trades", "backtest_runs", "paper_fills", "paper_bar_progress",
+        for table in ("ai_trading_decisions", "ai_trading_settings", "backtest_trades",
+                      "backtest_runs", "paper_fills", "paper_bar_progress",
                       "paper_positions", "paper_orders", "paper_account", "interval_receipts",
                       "interval_versions", "interval_fetches", "dashboard_events", "dashboard_budget"):
             c.execute(f"DROP TABLE {table}")
@@ -231,7 +232,7 @@ def test_v2_additive_migration_preserves_receipts(store):
     initialize(store.path)
     initialize(store.path)
     with connect(store.path,readonly=True) as c:
-        assert c.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert c.execute("PRAGMA user_version").fetchone()[0] == 5
         assert c.execute("PRAGMA foreign_key_check").fetchall() == []
         assert c.execute("SELECT count(*) FROM receipts").fetchone()[0] == 1
 
