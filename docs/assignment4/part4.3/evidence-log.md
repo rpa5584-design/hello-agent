@@ -6,9 +6,9 @@ This log contains redacted, checkable evidence. It separates automated mocks, di
 
 - Repository: `https://github.com/rpa5584-design/hello-agent`
 - Branch: `assignment4_part1`
-- Current base `HEAD`: `438bd7029b294e17d1428d2a088e60b375b64cc` (`Add Assignment 4.2 demo video evidence`)
-- Current A4.3 application and documentation work is uncommitted. The listed commit does not contain this work and is not represented as the final submission commit.
-- No commit, push, or Canvas upload occurred during this pass.
+- Assignment 4.3 implementation commit: `8faa8a3f5c0ad9100eba54543f288479e523f315`.
+- Clean-checkout verification was performed at `769058ed20ad9b197996f00e0c302fddfef4c0be`, which contains the implementation commit above. The verification result is recorded below; this documentation-only update does not change application code or dependency versions.
+- No push or Canvas upload occurred during clean-checkout verification.
 
 ## Evidence chronology
 
@@ -26,7 +26,7 @@ This log contains redacted, checkable evidence. It separates automated mocks, di
 | **LIVE BROWSER — Yahoo stream and unavailable-feed behavior (December 6, 2026).** | BTC-USD stream updates are saved as receipts; after stream end, the unavailable-feed simulation preserves saved chart data. | The 90-second BTC-USD stream delivered saved receipts **#24–#28**. After it ended, the unavailable-feed simulation kept the saved chart visible. | User-provided browser observation. The saved chart remains historical/saved data after the stream ends; this does not establish ongoing live updates. |
 | **SIMULATED BACKTEST — browser result.** | Report the displayed run size, fills, and account outcome without presenting it as live trading. | **957** completed bars, **66** fills, ending cash **$9,640.12**, realized P&L **-$359.88**. | User-provided browser result; simulated backtest only. No real order was placed. |
 | **UNRESOLVED UI ERROR.** | Record the observed error without asserting a fix or root cause. | The interface displayed `Interval processing failed: OperationalError`. | Root cause is not established. No correction or resolution is claimed. |
-| Recheck tests without provider calls and preserve installed dependency versions. | Added an Activity 3 regression for a returned probability of zero; application logic was unchanged. | Existing `backend/.venv`: `openai==3.52.0`, `openai-agents==0.24.0`; `pip check` clean. The final targeted backend selection passed **49** tests; 12 trading behavior tests passed; frontend suite 153/153; both linters and production build passed; `git diff --check` passed. | A combined broader backend run stalled in a Windows TestClient request; it was interrupted and no full backend-suite result is claimed. |
+| Recheck tests without provider calls and preserve installed dependency versions. | Added an Activity 3 regression for a returned probability of zero; application logic was unchanged. | At the earlier checkpoint, the targeted backend selection passed **49** tests; 12 trading behavior tests passed; frontend suite 153/153; both linters and production build passed; `git diff --check` passed. | A combined broader backend run stalled in a Windows TestClient request and was interrupted; no full backend-suite result was claimed. The newer clean-checkout run is detailed below. |
 
 ## Failed or revised approach
 
@@ -50,7 +50,7 @@ Implementation and test paths are listed in the repository worktree status. Key 
 - `frontend/tests/assignment4Activity3.test.js`
 - `frontend/tests/assignment4BabyBot.test.js`
 
-The full worktree is intentionally left uncommitted for review. No source/database/credential files were modified for this final documentation pass.
+At the earlier evidence checkpoint, the full worktree was intentionally left uncommitted for review. The latest clean-checkout verification is on the committed implementation/report state identified above. No source/database/credential files were modified for this documentation update.
 
 ## Recording and submission
 
@@ -70,4 +70,18 @@ OneDrive recording: [Assignment 4.3 demo video](https://pennstateoffice365-my.sh
 
 Four untracked local logs were inspected without printing their contents: `backend/data/vision-backend.err.log` (empty), `vision-backend.out.log` (empty), `vision-frontend.err.log` (empty), and `vision-frontend.out.log` (72 bytes, local runtime output). The scan found no credential-like values, audio markers, or long base64 payloads. They are generated diagnostic artifacts, not submission evidence; exclude them from the submission, but they were not deleted.
 
-The dashboard also displayed `Interval processing failed: OperationalError`. Its cause remains unknown; no fix is claimed. Clean-checkout verification remains outstanding. The base SHA remains `438bd7029b294e17d1428d2a088e60b375b64cc`, not a final submission commit.
+The dashboard also displayed `Interval processing failed: OperationalError`. Its cause remains unknown; no fix is claimed. The clean-checkout verification below supersedes the earlier statement that checkout verification was outstanding.
+
+### Clean-checkout verification — December 6, 2026
+
+The temporary clean worktree was checked out at `769058ed20ad9b197996f00e0c302fddfef4c0be`; it included implementation commit `8faa8a3f5c0ad9100eba54543f288479e523f315`. It remained clean after verification. The original worktree was not changed. No `.env`, credentials, or Vision logs were copied, and no live-provider request was made.
+
+| Check | Command/result | Evidence type and limitation |
+| --- | --- | --- |
+| Focused mocked backend selection | `python -m pytest -q -p no:cacheprovider tests/test_assignment4_activity3_decision.py tests/test_assignment4_babybot.py tests/test_assignment4_vision.py tests/test_assignment4_voice.py tests/test_openrouter_request_parameters.py` — **78 passed in 9.44s** | Mocked/local; no full backend suite claim |
+| AI Trading mocked selection | `python -m pytest -q -p no:cacheprovider tests/test_assignment4_ai_trading.py -k 'not mode_http_controls_are_explicit_and_persisted'` — **12 passed, 1 deselected in 6.02s** | Mocked/local; one previously hanging Windows TestClient test deselected |
+| Locked frontend dependencies | `npm ci` — **226 packages installed**; npm reported **2 vulnerabilities** (1 low, 1 critical) | Lockfile-based install; no dependency version change or audit fix |
+| Frontend tests | `node --test tests/*.test.js` — **163 passed, 0 failed** | Local tests; `package.json` has no test script, so run directly with Node |
+| Oxlint and ESLint | `node node_modules/oxlint/bin/oxlint .` and `node node_modules/eslint/bin/eslint.js .` — both passed | Non-fixing commands; package lint scripts themselves include `--fix` |
+| Production build | `npm run build` — passed; Vite transformed **78 modules** | Local production build |
+| Full backend suite | Not run | No full-suite pass is claimed |

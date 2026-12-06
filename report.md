@@ -11,7 +11,7 @@ I developed this assignment in the existing RoomTour Assignment 4 project and ad
 - Evidence record: [Assignment 4.3 evidence log](docs/assignment4/part4.3/evidence-log.md)
 - AI use disclosure: [AI-USE.md](AI-USE.md)
 
-The Assignment 4.3 implementation and supporting evidence are committed in the SHA above. This report finalization is a separate report-only update. Nothing has been pushed.
+The Assignment 4.3 implementation is committed in the SHA above. I verified a clean checkout at `769058ed20ad9b197996f00e0c302fddfef4c0be`, which contains that implementation and the report finalization. The current update records clean-checkout test results in documentation only. Nothing has been pushed.
 
 ## What the workstation does
 
@@ -32,27 +32,27 @@ The workstation also has a separate BUY/SELL/HOLD decision feature and an option
 
 ## Test and build results
 
-The latest targeted checks were:
+The latest clean-checkout checks were run from a separate worktree at `769058ed20ad9b197996f00e0c302fddfef4c0be`:
 
 | Check | Result |
 | --- | --- |
-| Activity 3 frontend tests | **7 passed** |
-| Activity 3 backend mocked tests | **16 passed** |
-| Gemini Live voice tests | **30 passed** |
-| Oxlint | Passed |
-| ESLint | Passed |
+| Mocked Activity 3, BabyBot, Vision, Voice, and OpenRouter-parameter backend tests | **78 passed in 9.44s** |
+| Mocked AI Trading backend tests | **12 passed, 1 deselected in 6.02s** |
+| Frontend tests (`node --test tests/*.test.js`) | **163 passed, 0 failed** |
+| Oxlint and ESLint | Passed using non-fixing commands |
 | Production frontend build | Passed; Vite transformed 78 modules |
+| `npm ci` from `package-lock.json` | Installed **226** locked packages; npm reported **2 vulnerabilities** (1 low, 1 critical) |
 
-Earlier recorded checkpoints also include 49 passing selected backend tests; 12 simulated-trading behavior tests; 153 frontend tests; and separate Gemini voice checks with 10 backend and 20 browser tests. These are earlier targeted results, not a claim that the entire backend suite passed. A broader backend run stalled in a Windows TestClient request and was interrupted. No full backend-suite pass is claimed. The verification document records the commands and limits for each run.
+`frontend/package.json` has no test script, so I ran the documented Node test command directly. The package lint scripts use `--fix`; I used the same Oxlint and ESLint tools without fix flags to avoid modifying source or tests. The full backend suite was not run, and no full-suite pass is claimed. Earlier targeted results remain recorded in the verification document; they are separate checkpoints.
 
 Automated model and browser tests were mocked. They are separate from the actual Yahoo stream, Activity 3, BabyBot, and Gemini Live observations described above. I did not use the Gemini voice snapshot as evidence of live market data.
 
 ## Demo video and remaining submission work
 
 - Demo video: [OneDrive recording](https://pennstateoffice365-my.sharepoint.com/:v:/g/personal/rpa5584_psu_edu/IQBdzJg16NNzQqUi7fdUeZXfAWYdSwzTv_6iFv_iEvoUVe0?nav=eyJyZWZlcnJhbEluZm8iOnsicmVmZXJyYWxBcHAiOiJPbmVEcml2ZUZvckJ1c2luZXNzIiwicmVmZXJyYWxBcHBQbGF0Zm9ybSI6IldlYiIsInJlZmVycmFsTW9kZSI6InZpZXciLCJyZWZlcnJhbFZpZXciOiJNeUZpbGVzTGlua0NvcHkifX0&e=t6rmhE) — duration **1 minute 25 seconds**. This exceeds the instructor's **30–60 second** requirement, so it does not meet the limit. I should record or edit a compliant 30–60 second version if the instructor requires that duration.
-- The SHA above identifies the Assignment 4.3 implementation commit. The report-only finalization will have its own commit.
+- The SHA above identifies the Assignment 4.3 implementation commit. Its report finalization is included in clean-checkout HEAD `769058ed20ad9b197996f00e0c302fddfef4c0be`; this clean-checkout documentation update is committed separately.
 - The cause of `Interval processing failed: OperationalError` remains unknown.
 - AI Trading was disabled in the last verified browser state; an automatic AI trade was not demonstrated.
-- A clean checkout of the Assignment 4.3 implementation commit has not been verified.
+- Clean-checkout verification was completed at `769058ed20ad9b197996f00e0c302fddfef4c0be`. The current documentation update is separate and does not change application code or dependency versions.
 
 The earlier Assignment 3.2 report is preserved at [docs/assignment3/part3.2/submission/report.md](docs/assignment3/part3.2/submission/report.md).

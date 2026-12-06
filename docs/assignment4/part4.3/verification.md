@@ -375,4 +375,21 @@ The user supplied this OneDrive recording: [Assignment 4.3 demo video](https://p
 
 Four untracked local Vision logs were inspected without displaying their contents. `vision-backend.err.log`, `vision-backend.out.log`, and `vision-frontend.err.log` are empty; `vision-frontend.out.log` is 72 bytes of local runtime output. The inspection found no credential-like patterns, audio markers, or long base64 payloads. These generated diagnostic logs are not submission evidence and should be excluded from the submission; they were not deleted.
 
-Clean-checkout verification remains outstanding. `HEAD` remains the base SHA `438bd7029b294e17d1428d2a088e60b375b64cc`; it is not a final submission commit. AI Trading was disabled in the last verified browser state, and no automatic AI trade was demonstrated.
+AI Trading was disabled in the last verified browser state, and no automatic AI trade was demonstrated. The clean-checkout verification below supersedes the earlier checkpoint notes in this document that said the committed Assignment 4.3 checkout had not yet been verified.
+
+## Clean-checkout verification — implementation commit `769058ed20ad9b197996f00e0c302fddfef4c0be`
+
+The separate clean Git worktree was checked out at `769058ed20ad9b197996f00e0c302fddfef4c0be`. Its history contained implementation commit `8faa8a3f5c0ad9100eba54543f288479e523f315`. No `.env`, credentials, or Vision logs were copied. The original checkout was not switched, reset, or cleaned. The verification used the existing Python environment from the original checkout to execute tests against the clean worktree source. No provider calls were made.
+
+| Input/action | Expected | Observed | Result |
+| --- | --- | --- | --- |
+| Focused mocked backend tests for Activity 3, BabyBot, Vision, Voice, and OpenRouter request parameters | These selected offline test groups pass without live-provider calls | `python -m pytest -q -p no:cacheprovider tests/test_assignment4_activity3_decision.py tests/test_assignment4_babybot.py tests/test_assignment4_vision.py tests/test_assignment4_voice.py tests/test_openrouter_request_parameters.py` — **78 passed in 9.44s** | Pass; focused mocked selection only |
+| Mocked AI Trading group | Safe simulated-trading behavior passes; omit the previously hanging Windows TestClient case | `python -m pytest -q -p no:cacheprovider tests/test_assignment4_ai_trading.py -k 'not mode_http_controls_are_explicit_and_persisted'` — **12 passed, 1 deselected in 6.02s** | Pass; one test intentionally deselected |
+| Install frontend dependencies from the lockfile | Reproduce locked dependency tree without changing versions | `npm ci` — **226 packages installed**; npm reported **2 vulnerabilities** (1 low, 1 critical) | Pass; no `npm audit fix` run |
+| Frontend test suite | All documented Node tests pass | `node --test tests/*.test.js` — **163 passed, 0 failed** | Pass; `package.json` has no test script, so invoked directly |
+| Oxlint | Static check passes without changing source | `node node_modules/oxlint/bin/oxlint .` — exit 0 | Pass; non-fixing |
+| ESLint | Static check passes without changing source | `node node_modules/eslint/bin/eslint.js .` — exit 0 | Pass; non-fixing |
+| Production frontend build | Vite builds the production frontend | `npm run build` — passed; Vite transformed **78 modules** | Pass |
+| Full backend suite | Do not overstate unrun suite | Full backend suite was not run | Not claimed as passing |
+
+The package's `lint` scripts include `--fix`; to preserve the no-source-change requirement, the equivalent lint binaries were run directly without fix flags. The clean worktree remained at the expected HEAD with no tracked or untracked changes after verification; `dist/` and installed dependencies are ignored. No live Gemini, OpenAI, OpenRouter, or Yahoo request was made. The reported npm audit findings were not investigated or auto-fixed.
